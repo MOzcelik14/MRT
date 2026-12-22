@@ -49,6 +49,7 @@ typedef struct MrtFunction {
     char **params;
     size_t param_count;
     struct ASTNode *body;
+    void *bytecode_fn;
     struct Environment *closure;
 } MrtFunction;
 

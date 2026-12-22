@@ -51,6 +51,11 @@ int mrt_diagnostics_count(void) {
     return (int)s_diag_count;
 }
 
+const MrtDiagnostic *mrt_diagnostics_get(int index) {
+    if (index < 0 || (size_t)index >= s_diag_count) return NULL;
+    return &s_diagnostics[index];
+}
+
 static void print_json_escaped(FILE *out, const char *str) {
     if (!str) return;
     for (const char *p = str; *p; p++) {

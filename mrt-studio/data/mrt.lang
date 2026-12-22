@@ -91,6 +91,28 @@
       <keyword>values</keyword>
       <keyword>range</keyword>
       <keyword>assert</keyword>
+      <keyword>pop</keyword>
+      <keyword>readFile</keyword>
+      <keyword>writeFile</keyword>
+      <keyword>appendFile</keyword>
+      <keyword>fileExists</keyword>
+      <keyword>upper</keyword>
+      <keyword>lower</keyword>
+      <keyword>trim</keyword>
+      <keyword>split</keyword>
+      <keyword>join</keyword>
+      <keyword>replace</keyword>
+      <keyword>startsWith</keyword>
+      <keyword>endsWith</keyword>
+      <keyword>slice</keyword>
+      <keyword>abs</keyword>
+      <keyword>floor</keyword>
+      <keyword>ceil</keyword>
+      <keyword>round</keyword>
+      <keyword>sqrt</keyword>
+      <keyword>pow</keyword>
+      <keyword>min</keyword>
+      <keyword>max</keyword>
     </context>
 
     <context id="function-declaration">

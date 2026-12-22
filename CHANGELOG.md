@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.0] - 2026-12-22
+
+### Added
+- **Bytecode Compiler & Stack VM** (`src/bytecode.h/.c`, `src/compiler.h/.c`, `src/vm.h/.c`):
+  - Stack-based virtual machine supporting variables, lexical scopes, control flow (`when`/`otherwise`/`repeat`/`each`/`break`/`continue`), arrays, maps, indexing, `task` recursion, `say`, `give`, `use`, and all builtins.
+  - CLI commands: `mrt vm <file.mrt>` and `mrt compile <file.mrt>` / `--bytecode`.
+- **C Backend (Native Executable Compiler)** (`src/cbackend.h/.c`):
+  - Transpiles MRT ASTs directly to standalone C11 code with zero external runtime dependencies.
+  - CLI commands: `mrt --emit-c <file.mrt>` and `mrt build <file.mrt> [-o out]`.
+- **Language Server (`mrt-lsp`)** (`src/lsp_main.c`):
+  - Pure-C JSON-RPC 2.0 over stdio Language Server reusing MRT's real frontend for diagnostics, document symbols, formatting, and completion.
+  - Added `mrt-lsp` target to `Makefile` (`make lsp`, `make install`) and `meson.build`.
+- **Standard Library Expansion** (`src/builtin.c`):
+  - File I/O: `readFile`, `writeFile`, `appendFile`, `fileExists`.
+  - String & Sequence: `upper`, `lower`, `trim`, `split`, `join`, `replace`, `startsWith`, `endsWith`, `slice`, `pop`.
+  - Math: `abs`, `floor`, `ceil`, `round`, `sqrt`, `pow`, `min`, `max`.
+- **Diagnostics Helper**: Added `mrt_diagnostics_get()` in `src/error.h/.c`.
+- **Tests**: Added 4 new tests covering file I/O, string/math builtins, Bytecode VM, and C backend code generation (25/25 passing under ASan/UBSan/LSan with 0 leaks).
+
+### Changed
+- Bumped version to `0.3.0` in `src/version.h` and `meson.build`.
+- Updated `mrt-studio/data/mrt.lang` with all 0.3.0 builtins.
+
+---
+
 ## [0.2.0] - 2026-10-07
 
 ### Added

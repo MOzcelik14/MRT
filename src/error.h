@@ -28,6 +28,7 @@ void mrt_diagnostics_add(const char *file, int line, int column,
                          const char *severity, const char *type,
                          const char *message);
 int mrt_diagnostics_count(void);
+const MrtDiagnostic *mrt_diagnostics_get(int index);
 void mrt_diagnostics_print_json(FILE *out);
 void mrt_diagnostics_free(void);
 

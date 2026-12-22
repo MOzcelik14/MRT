@@ -8,6 +8,10 @@
 #include "error.h"
 #include "formatter.h"
 #include "inspector.h"
+#include "bytecode.h"
+#include "compiler.h"
+#include "vm.h"
+#include "cbackend.h"
 
 static void print_version(void) {
     printf("%s %s\n", MRT_NAME, MRT_VERSION);
@@ -19,6 +23,9 @@ static void print_help(void) {
     printf("  mrt [command] [options] [file.mrt]\n\n");
     printf("Commands:\n");
     printf("  run <file.mrt>               Execute an MRT script (default if file given)\n");
+    printf("  vm <file.mrt>                Compile to bytecode and run on MRT VM\n");
+    printf("  compile <file.mrt>           Disassemble bytecode for an MRT script\n");
+    printf("  build <file.mrt> [-o out]    Transpile to C11 and compile native binary\n");
     printf("  check [options] <file.mrt>   Check syntax without executing\n");
     printf("  fmt [options] <file.mrt>     Format source code\n");
     printf("  inspect [options] <file.mrt> Inspect AST symbols and structure\n");
@@ -32,6 +39,8 @@ static void print_help(void) {
     printf("  --json                       Output symbols as JSON (with 'inspect')\n");
     printf("  --tokens                     Tokenize file and print token stream\n");
     printf("  --ast                        Parse file and print abstract syntax tree\n");
+    printf("  --bytecode                   Compile file and print bytecode disassembly\n");
+    printf("  --emit-c                     Transpile file and print generated C11 source\n");
     printf("  -v, --version                Display version information\n");
     printf("  -h, --help                   Display this help message\n\n");
     printf("Examples:\n");
@@ -344,6 +353,139 @@ static void run_repl(void) {
     env_release(globals);
 }
 
+static int run_bytecode_disasm(const char *filename) {
+    char *source = read_file(filename);
+    if (!source) {
+        fprintf(stderr, "Error: could not open file '%s'\n", filename);
+        return 1;
+    }
+    Lexer lexer;
+    lexer_init(&lexer, source, filename);
+    TokenArray tokens = lexer_tokenize_all(&lexer);
+    if (lexer.had_error) {
+        token_array_free(&tokens);
+        mrt_free(source);
+        return 1;
+    }
+    Parser parser;
+    parser_init(&parser, tokens, source, filename);
+    ASTNode *ast = parser_parse(&parser);
+    int exit_code = 1;
+    if (ast) {
+        VmModule *mod = compiler_compile(ast, filename, source);
+        if (mod) {
+            bytecode_disassemble_module(mod, stdout);
+            vm_module_free(mod);
+            exit_code = 0;
+        }
+        ast_free(ast);
+    }
+    parser_free(&parser);
+    mrt_free(source);
+    return exit_code;
+}
+
+static int run_vm_file(const char *filename) {
+    char *source = read_file(filename);
+    if (!source) {
+        fprintf(stderr, "Error: could not open file '%s'\n", filename);
+        return 1;
+    }
+    Lexer lexer;
+    lexer_init(&lexer, source, filename);
+    TokenArray tokens = lexer_tokenize_all(&lexer);
+    if (lexer.had_error) {
+        token_array_free(&tokens);
+        mrt_free(source);
+        return 1;
+    }
+    Parser parser;
+    parser_init(&parser, tokens, source, filename);
+    ASTNode *ast = parser_parse(&parser);
+    int exit_code = 1;
+    if (ast) {
+        VmModule *mod = compiler_compile(ast, filename, source);
+        ast_free(ast);
+        if (mod) {
+            VM vm;
+            vm_init(&vm);
+            VMResult res = vm_execute(&vm, mod, filename, source, NULL);
+            vm_free(&vm);
+            vm_module_free(mod);
+            exit_code = (res == VM_OK) ? 0 : 1;
+        }
+    }
+    parser_free(&parser);
+    mrt_free(source);
+    return exit_code;
+}
+
+static int run_emit_c(const char *filename) {
+    char *source = read_file(filename);
+    if (!source) {
+        fprintf(stderr, "Error: could not open file '%s'\n", filename);
+        return 1;
+    }
+    Lexer lexer;
+    lexer_init(&lexer, source, filename);
+    TokenArray tokens = lexer_tokenize_all(&lexer);
+    if (lexer.had_error) {
+        token_array_free(&tokens);
+        mrt_free(source);
+        return 1;
+    }
+    Parser parser;
+    parser_init(&parser, tokens, source, filename);
+    ASTNode *ast = parser_parse(&parser);
+    int exit_code = 1;
+    if (ast) {
+        exit_code = cbackend_emit_c(ast, stdout) ? 0 : 1;
+        ast_free(ast);
+    }
+    parser_free(&parser);
+    mrt_free(source);
+    return exit_code;
+}
+
+static int run_build_native(const char *filename, const char *output_path) {
+    char *source = read_file(filename);
+    if (!source) {
+        fprintf(stderr, "Error: could not open file '%s'\n", filename);
+        return 1;
+    }
+    Lexer lexer;
+    lexer_init(&lexer, source, filename);
+    TokenArray tokens = lexer_tokenize_all(&lexer);
+    if (lexer.had_error) {
+        token_array_free(&tokens);
+        mrt_free(source);
+        return 1;
+    }
+    Parser parser;
+    parser_init(&parser, tokens, source, filename);
+    ASTNode *ast = parser_parse(&parser);
+    int exit_code = 1;
+    if (ast) {
+        char default_out[512];
+        const char *out = output_path;
+        if (!out) {
+            strncpy(default_out, filename, sizeof(default_out) - 1);
+            default_out[sizeof(default_out) - 1] = '\0';
+            char *dot = strrchr(default_out, '.');
+            if (dot) *dot = '\0';
+            out = default_out;
+        }
+        exit_code = cbackend_build_native(ast, out, getenv("CC"));
+        if (exit_code == 0) {
+            printf("Built native executable: %s\n", out);
+        }
+        ast_free(ast);
+    }
+    parser_free(&parser);
+    mrt_free(source);
+    return exit_code;
+}
+
 int main(int argc, char *argv[]) {
     if (argc == 1) {
         run_repl();
@@ -445,6 +587,50 @@ int main(int argc, char *argv[]) {
             return 1;
         }
         return run_tokens(argv[2]);
+    }
+
+    if (strcmp(first, "vm") == 0) {
+        if (argc < 3) {
+            fprintf(stderr, "Error: 'mrt vm' requires a file path.\n");
+            return 1;
+        }
+        return run_vm_file(argv[2]);
+    }
+
+    if (strcmp(first, "compile") == 0 || strcmp(first, "--bytecode") == 0) {
+        if (argc < 3) {
+            fprintf(stderr, "Error: '%s' requires a file path.\n", first);
+            return 1;
+        }
+        return run_bytecode_disasm(argv[2]);
+    }
+
+    if (strcmp(first, "--emit-c") == 0) {
+        if (argc < 3) {
+            fprintf(stderr, "Error: '--emit-c' requires a file path.\n");
+            return 1;
+        }
+        return run_emit_c(argv[2]);
+    }
+
+    if (strcmp(first, "build") == 0) {
+        const char *filename = NULL;
+        const char *out = NULL;
+        for (int i = 2; i < argc; i++) {
+            if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
+                out = argv[++i];
+            } else if (argv[i][0] != '-') {
+                filename = argv[i];
+            } else {
+                fprintf(stderr, "Error: unknown option '%s' for 'mrt build'\n", argv[i]);
+                return 1;
+            }
+        }
+        if (!filename) {
+            fprintf(stderr, "Error: 'mrt build' requires a file path.\n");
+            return 1;
+        }
+        return run_build_native(filename, out);
     }
 
     if (strcmp(first, "--ast") == 0) {

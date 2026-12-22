@@ -1,7 +1,7 @@
 project(
   'mrt',
   'c',
-  version: '0.2.0',
+  version: '0.3.0',
   license: 'MIT',
   default_options: [
     'c_std=c11',
@@ -28,6 +28,10 @@ mrt_sources = files(
   'src/interpreter.c',
   'src/formatter.c',
   'src/inspector.c',
+  'src/bytecode.c',
+  'src/compiler.c',
+  'src/vm.c',
+  'src/cbackend.c',
 )
 
 mrt_lib = static_library(
@@ -40,6 +44,15 @@ mrt_lib = static_library(
 mrt_exe = executable(
   'mrt',
   files('src/main.c'),
+  include_directories: inc_dir,
+  link_with: mrt_lib,
+  dependencies: [m_dep],
+  install: true,
+)
+
+mrt_lsp_exe = executable(
+  'mrt-lsp',
+  files('src/lsp_main.c'),
   include_directories: inc_dir,
   link_with: mrt_lib,
   dependencies: [m_dep],

@@ -127,6 +127,7 @@ MrtFunction *mrt_function_new(const char *name, char **params, size_t param_coun
         fn->params[i] = mrt_strdup(params[i]);
     }
     fn->body = body;
+    fn->bytecode_fn = NULL;
     fn->closure = closure;
     return fn;
 }

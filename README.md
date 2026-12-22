@@ -16,12 +16,12 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/MRT-v0.2.0-blue.svg" alt="MRT Version">
-  <img src="https://img.shields.io/badge/MRT%20Studio-v0.2.0-orange.svg" alt="MRT Studio Version">
+  <img src="https://img.shields.io/badge/MRT-v0.3.0-blue.svg" alt="MRT Version">
+  <img src="https://img.shields.io/badge/MRT%20Studio-v0.3.0-orange.svg" alt="MRT Studio Version">
   <img src="https://img.shields.io/badge/Handbook-v2.0-purple.svg" alt="Handbook 2.0">
   <img src="https://img.shields.io/badge/Language-C11%20%2F%20C17-00599C.svg" alt="Language C11/C17">
   <img src="https://img.shields.io/badge/GUI-GTK4%20%2B%20GtkSourceView%205-4B8BBE.svg" alt="GTK4">
-  <img src="https://img.shields.io/badge/Tests-21%2F21%20Passing-brightgreen.svg" alt="Tests Passing">
+  <img src="https://img.shields.io/badge/Tests-25%2F25%20Passing-brightgreen.svg" alt="Tests Passing">
   <img src="https://img.shields.io/badge/Memory-0%20Leaks%20(ASan%2FLSan%2FUBSan)-success.svg" alt="Memory Safe">
   <img src="https://img.shields.io/badge/CI-GitHub%20Actions-brightgreen.svg" alt="CI">
   <img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License MIT">
@@ -43,6 +43,19 @@ Source files use the **`.mrt`** extension.
 ```bash
 mrt run main.mrt
 ```
+
+---
+
+## What's New in 0.3.0
+
+* **Bytecode Compiler & Stack VM:** `mrt vm <file.mrt>` runs compiled bytecode on the new MRT VM; `mrt compile <file.mrt>` / `--bytecode` prints the disassembly (`src/bytecode.c`, `src/compiler.c`, `src/vm.c`).
+* **C Backend (Native Executables):** `mrt build <file.mrt> [-o out]` transpiles MRT AST to standalone C11 and compiles a native binary via GCC/Clang; `--emit-c` prints the generated C source (`src/cbackend.c`).
+* **Language Server (`mrt-lsp`):** Pure-C JSON-RPC 2.0 over stdio LSP server reusing MRT's real frontend for diagnostics, document symbols, formatting, and completion (`src/lsp_main.c`).
+* **Expanded Builtins:**
+  * File I/O: `readFile`, `writeFile`, `appendFile`, `fileExists`
+  * String & Sequence: `upper`, `lower`, `trim`, `split`, `join`, `replace`, `startsWith`, `endsWith`, `slice`, `pop`
+  * Math: `abs`, `floor`, `ceil`, `round`, `sqrt`, `pow`, `min`, `max`
+* **Updated Tooling & Syntax Highlighting:** `mrt-studio/data/mrt.lang` updated for all 0.3.0 builtins; 25/25 tests passing under ASan/UBSan/LSan with 0 leaks.
 
 ---
 
@@ -276,6 +289,19 @@ MRT kaynak dosyaları **`.mrt`** uzantısını kullanır:
 ```bash
 mrt run ana.mrt
 ```
+
+---
+
+## 0.3.0 Sürümünde Neler Yeni?
+
+* **Bytecode Derleyici ve Sanal Makine (VM):** `mrt vm <dosya.mrt>` ile bytecode üzerinde çalıştırma, `mrt compile <dosya.mrt>` / `--bytecode` ile bytecode çıktısı (`src/bytecode.c`, `src/compiler.c`, `src/vm.c`).
+* **C Backend (Native Executable):** `mrt build <dosya.mrt> [-o cikti]` ile MRT kodunu bağımsız C11 koduna transpire edip GCC/Clang ile yerel ikili dosya üretme; `--emit-c` ile üretilen C kodunu görüntüleme (`src/cbackend.c`).
+* **Dil Sunucusu (`mrt-lsp`):** Saf C ile yazılmış, stdio üzerinden JSON-RPC 2.0 konuşan LSP sunucusu; canlı hata raporlama, semboller, biçimlendirme ve otomatik tamamlama desteği (`src/lsp_main.c`).
+* **Yeni Yerleşik İşlevler:**
+  * Dosya I/O: `readFile`, `writeFile`, `appendFile`, `fileExists`
+  * Metin ve Dizi: `upper`, `lower`, `trim`, `split`, `join`, `replace`, `startsWith`, `endsWith`, `slice`, `pop`
+  * Matematik: `abs`, `floor`, `ceil`, `round`, `sqrt`, `pow`, `min`, `max`
+* **Güncel IDE ve Testler:** `mrt-studio/data/mrt.lang` 0.3.0 işlevleriyle güncellendi; ASan/UBSan/LSan altında **25/25 test**, **0 bellek sızıntısı**.
 
 ---
 

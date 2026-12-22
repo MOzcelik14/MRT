@@ -9,6 +9,7 @@ OBJ_DIR = obj
 BIN_DIR = bin
 
 TARGET = mrt
+LSP_TARGET = mrt-lsp
 TEST_TARGET = $(BIN_DIR)/mrt_test
 
 SRCS = $(SRC_DIR)/token.c \
@@ -23,27 +24,40 @@ SRCS = $(SRC_DIR)/token.c \
        $(SRC_DIR)/builtin.c \
        $(SRC_DIR)/interpreter.c \
        $(SRC_DIR)/formatter.c \
-       $(SRC_DIR)/inspector.c
+       $(SRC_DIR)/inspector.c \
+       $(SRC_DIR)/bytecode.c \
+       $(SRC_DIR)/compiler.c \
+       $(SRC_DIR)/vm.c \
+       $(SRC_DIR)/cbackend.c
 
 MAIN_SRC = $(SRC_DIR)/main.c
+LSP_SRC = $(SRC_DIR)/lsp_main.c
 TEST_SRCS = $(TEST_DIR)/test_main.c
 
 OBJS = $(SRCS:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
 MAIN_OBJ = $(OBJ_DIR)/main.o
+LSP_OBJ = $(OBJ_DIR)/lsp_main.o
 
 TEST_OBJ_DIR = $(OBJ_DIR)/test
 TEST_OBJS = $(SRCS:$(SRC_DIR)/%.c=$(TEST_OBJ_DIR)/%.o)
 
 PREFIX ?= $(HOME)/.local
 
-.PHONY: all clean test debug run studio install uninstall
+.PHONY: all clean test debug run studio lsp install uninstall
 
-all: $(TARGET)
+all: $(TARGET) $(LSP_TARGET)
 
 $(TARGET): $(OBJS) $(MAIN_OBJ)
 	@mkdir -p $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
 	@cp -f $@ $(BIN_DIR)/$@
+
+$(LSP_TARGET): $(OBJS) $(LSP_OBJ)
+	@mkdir -p $(BIN_DIR)
+	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
+	@cp -f $@ $(BIN_DIR)/$@
+
+lsp: $(LSP_TARGET)
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
 	@mkdir -p $(OBJ_DIR)
@@ -68,15 +82,16 @@ run: $(TARGET)
 studio: $(TARGET)
 	$(MAKE) -C mrt-studio
 
-install: $(TARGET) studio
+install: $(TARGET) $(LSP_TARGET) studio
 	install -d $(DESTDIR)$(PREFIX)/bin
 	install -m 755 $(TARGET) $(DESTDIR)$(PREFIX)/bin/
+	install -m 755 $(LSP_TARGET) $(DESTDIR)$(PREFIX)/bin/
 	$(MAKE) -C mrt-studio install PREFIX=$(PREFIX) DESTDIR=$(DESTDIR)
 
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/bin/$(TARGET)
+	rm -f $(DESTDIR)$(PREFIX)/bin/$(TARGET) $(DESTDIR)$(PREFIX)/bin/$(LSP_TARGET)
 	$(MAKE) -C mrt-studio uninstall PREFIX=$(PREFIX) DESTDIR=$(DESTDIR)
 
 clean:
-	rm -rf $(OBJ_DIR) $(BIN_DIR) $(TARGET)
+	rm -rf $(OBJ_DIR) $(BIN_DIR) $(TARGET) $(LSP_TARGET)
 	$(MAKE) -C mrt-studio clean

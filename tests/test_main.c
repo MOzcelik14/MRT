@@ -15,6 +15,10 @@
 #include "../src/builtin.h"
 #include "../src/formatter.h"
 #include "../src/inspector.h"
+#include "../src/bytecode.h"
+#include "../src/compiler.h"
+#include "../src/vm.h"
+#include "../src/cbackend.h"
 
 static int tests_run = 0;
 static int tests_passed = 0;
@@ -688,6 +692,116 @@ static void test_inspector(void) {
     parser_free(&parser);
 }
 
+static void test_v03_file_io_builtins(void) {
+    EvalResult r = run_code(
+        "var p = \"/tmp/mrt_v03_io_test.txt\"\n"
+        "writeFile(p, \"Merhaba\")\n"
+        "appendFile(p, \" MRT 0.3\")\n"
+        "var ok = fileExists(p)\n"
+        "var content = readFile(p)\n"
+        "give ok and content == \"Merhaba MRT 0.3\""
+    );
+    ASSERT(r.status == INTERP_OK);
+    ASSERT(r.value.type == VAL_BOOL && r.value.as.bool_val == true);
+    value_release(r.value);
+    remove("/tmp/mrt_v03_io_test.txt");
+}
+
+static void test_v03_string_and_math_builtins(void) {
+    EvalResult r1 = run_code(
+        "var s = trim(\"  Merhaba Dunya  \")\n"
+        "var u = upper(\"mrt\")\n"
+        "var l = lower(\"MRT\")\n"
+        "var parts = split(\"a,b,c\", \",\")\n"
+        "var j = join(parts, \"-\")\n"
+        "var rep = replace(s, \"Dunya\", \"MRT\")\n"
+        "give u == \"MRT\" and l == \"mrt\" and j == \"a-b-c\" and "
+        "rep == \"Merhaba MRT\" and startsWith(s, \"Mer\") and endsWith(s, \"nya\") and "
+        "slice(\"abcdef\", 1, 4) == \"bcd\""
+    );
+    ASSERT(r1.status == INTERP_OK);
+    ASSERT(r1.value.type == VAL_BOOL && r1.value.as.bool_val == true);
+    value_release(r1.value);
+
+    EvalResult r2 = run_code(
+        "var arr = [10, 20, 30]\n"
+        "var last = pop(arr)\n"
+        "give last == 30 and length(arr) == 2 and "
+        "abs(-7) == 7 and floor(3.9) == 3 and ceil(3.1) == 4 and "
+        "round(3.6) == 4 and sqrt(16) == 4 and pow(2, 5) == 32 and "
+        "min(3, 9) == 3 and max(3, 9) == 9"
+    );
+    ASSERT(r2.status == INTERP_OK);
+    ASSERT(r2.value.type == VAL_BOOL && r2.value.as.bool_val == true);
+    value_release(r2.value);
+}
+
+static void test_v03_bytecode_vm(void) {
+    const char *code =
+        "task fakt(n) {\n"
+        "    when n <= 1 { give 1 }\n"
+        "    give n * fakt(n - 1)\n"
+        "}\n"
+        "var sum = 0\n"
+        "each x in range(1, 6) {\n"
+        "    when x == 3 { continue }\n"
+        "    sum = sum + x\n"
+        "}\n"
+        "var m = {\"f\": fakt(5), \"s\": sum}\n"
+        "give m[\"f\"] + m[\"s\"]\n"; /* 120 + (1+2+4+5) = 132 */
+
+    Lexer lexer;
+    lexer_init(&lexer, code, "vm_test.mrt");
+    TokenArray tokens = lexer_tokenize_all(&lexer);
+    ASSERT(!lexer.had_error);
+
+    Parser parser;
+    parser_init(&parser, tokens, code, "vm_test.mrt");
+    ASTNode *ast = parser_parse(&parser);
+    ASSERT(ast != NULL);
+
+    VmModule *mod = compiler_compile(ast, "vm_test.mrt", code);
+    ast_free(ast);
+    parser_free(&parser);
+    ASSERT(mod != NULL);
+
+    VM vm;
+    vm_init(&vm);
+    Value res = value_none();
+    VMResult vr = vm_execute(&vm, mod, "vm_test.mrt", code, &res);
+    ASSERT(vr == VM_OK);
+    ASSERT(res.type == VAL_INT && res.as.int_val == 132);
+    value_release(res);
+    vm_free(&vm);
+    vm_module_free(mod);
+}
+
+static void test_v03_cbackend_emit(void) {
+    const char *code =
+        "task add(a, b) { give a + b }\n"
+        "say add(20, 22)\n";
+
+    Lexer lexer;
+    lexer_init(&lexer, code, "cb_test.mrt");
+    TokenArray tokens = lexer_tokenize_all(&lexer);
+    ASSERT(!lexer.had_error);
+
+    Parser parser;
+    parser_init(&parser, tokens, code, "cb_test.mrt");
+    ASTNode *ast = parser_parse(&parser);
+    ASSERT(ast != NULL);
+
+    FILE *tmp = tmpfile();
+    ASSERT(tmp != NULL);
+    ASSERT(cbackend_emit_c(ast, tmp));
+    long sz = ftell(tmp);
+    ASSERT(sz > 500);
+    fclose(tmp);
+
+    ast_free(ast);
+    parser_free(&parser);
+}
+
 int main(void) {
     printf("=========================================\n");
     printf("   MRT Programming Language Test Suite   \n");
@@ -714,6 +828,10 @@ int main(void) {
     RUN_TEST(test_assert_builtin);
     RUN_TEST(test_formatter);
     RUN_TEST(test_inspector);
+    RUN_TEST(test_v03_file_io_builtins);
+    RUN_TEST(test_v03_string_and_math_builtins);
+    RUN_TEST(test_v03_bytecode_vm);
+    RUN_TEST(test_v03_cbackend_emit);
 
     printf("=========================================\n");
     printf("All %d tests passed successfully!\n", tests_passed);
