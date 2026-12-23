@@ -270,6 +270,46 @@ static void action_run(GSimpleAction *act, GVariant *param, gpointer udata) {
     }
 }
 
+static void on_run_gui_save_finished(gboolean success, gpointer user_data) {
+    RunSaveContext *ctx = (RunSaveContext *)user_data;
+    if (success && ctx->tab && ctx->tab->file) {
+        char *path = g_file_get_path(ctx->tab->file);
+        GFile *root = mrt_project_get_root(ctx->win->project);
+        char *work_dir = root ? g_file_get_path(root) : NULL;
+
+        gtk_widget_set_visible(ctx->win->output_widget, TRUE);
+        mrt_runner_run_gui(ctx->win->runner, path, work_dir);
+
+        g_free(work_dir);
+        g_free(path);
+    }
+    g_free(ctx);
+}
+
+static void action_run_gui(GSimpleAction *act, GVariant *param, gpointer udata) {
+    (void)act; (void)param;
+    MrtWindow *win = (MrtWindow *)udata;
+    MrtEditorTab *tab = mrt_editor_manager_get_current_tab(win->editor_mgr);
+    if (!tab) return;
+
+    if (tab->is_modified || !tab->file) {
+        RunSaveContext *ctx = g_new0(RunSaveContext, 1);
+        ctx->win = win;
+        ctx->tab = tab;
+        mrt_editor_manager_save_tab(win->editor_mgr, tab, GTK_WINDOW(win->app_win), on_run_gui_save_finished, ctx);
+    } else {
+        char *path = g_file_get_path(tab->file);
+        GFile *root = mrt_project_get_root(win->project);
+        char *work_dir = root ? g_file_get_path(root) : NULL;
+
+        gtk_widget_set_visible(win->output_widget, TRUE);
+        mrt_runner_run_gui(win->runner, path, work_dir);
+
+        g_free(work_dir);
+        g_free(path);
+    }
+}
+
 static void action_stop(GSimpleAction *act, GVariant *param, gpointer udata) {
     (void)act; (void)param;
     MrtWindow *win = (MrtWindow *)udata;
@@ -437,6 +477,7 @@ static const GActionEntry win_entries[] = {
     { "format_doc", action_format_doc, NULL, NULL, NULL, {0} },
     { "command_palette", action_command_palette, NULL, NULL, NULL, {0} },
     { "run", action_run, NULL, NULL, NULL, {0} },
+    { "run_gui", action_run_gui, NULL, NULL, NULL, {0} },
     { "stop", action_stop, NULL, NULL, NULL, {0} },
     { "undo", action_undo, NULL, NULL, NULL, {0} },
     { "redo", action_redo, NULL, NULL, NULL, {0} },
@@ -532,6 +573,7 @@ static GMenuModel *build_menu_model(void) {
     /* Run Menu */
     GMenu *run_menu = g_menu_new();
     g_menu_append(run_menu, _("Run File"), "win.run");
+    g_menu_append(run_menu, _("Run with GUI"), "win.run_gui");
     g_menu_append(run_menu, _("Stop Execution"), "win.stop");
     g_menu_append_submenu(menubar, _("Run"), G_MENU_MODEL(run_menu));
 

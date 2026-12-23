@@ -36,6 +36,33 @@ char *mrt_runner_resolve_binary(const char *config_path) {
     return NULL;
 }
 
+char *mrt_runner_resolve_gui_binary(const char *config_path) {
+    /* First try sibling mrt-gui next to resolved mrt binary */
+    char *mrt_bin = mrt_runner_resolve_binary(config_path);
+    if (mrt_bin) {
+        char *dir = g_path_get_dirname(mrt_bin);
+        char *sibling = g_build_filename(dir, "mrt-gui", NULL);
+        g_free(dir);
+        g_free(mrt_bin);
+        if (g_file_test(sibling, G_FILE_TEST_IS_EXECUTABLE)) {
+            return sibling;
+        }
+        g_free(sibling);
+    }
+
+    char *in_path = g_find_program_in_path("mrt-gui");
+    if (in_path) return in_path;
+
+    if (g_file_test("../mrt-gui", G_FILE_TEST_IS_EXECUTABLE)) {
+        return g_canonicalize_filename("../mrt-gui", NULL);
+    }
+    if (g_file_test("./mrt-gui", G_FILE_TEST_IS_EXECUTABLE)) {
+        return g_canonicalize_filename("./mrt-gui", NULL);
+    }
+
+    return NULL;
+}
+
 static void set_running(MrtRunner *runner, gboolean running) {
     runner->is_running = running;
     if (runner->on_state_changed) {
@@ -146,23 +173,28 @@ gboolean mrt_runner_is_running(MrtRunner *runner) {
     return runner ? runner->is_running : FALSE;
 }
 
-void mrt_runner_run(MrtRunner *runner, const char *file_path, const char *working_dir) {
-    if (!runner || runner->is_running || !file_path) return;
+static void mrt_runner_spawn_with_binary(MrtRunner *runner, char *bin_path, const char *missing_msg,
+                                           const char *file_path, const char *working_dir) {
+    if (!runner || runner->is_running || !file_path) {
+        g_free(bin_path);
+        return;
+    }
 
     mrt_output_clear(runner->output);
 
-    char *mrt_bin = mrt_runner_resolve_binary(runner->settings ? runner->settings->mrt_path : NULL);
-    if (!mrt_bin) {
-        mrt_output_append_stderr(runner->output, "MRT interpreter was not found in PATH.\n");
-        mrt_output_append_info(runner->output, "Please configure the MRT executable path in Settings or install MRT to your PATH.\n");
+    if (!bin_path) {
+        mrt_output_append_stderr(runner->output, missing_msg);
+        mrt_output_append_info(runner->output, "Please configure the MRT executable path in Settings or build/install MRT to your PATH.\n");
         return;
     }
 
     char *basename = g_path_get_basename(file_path);
+    char *tool_name = g_path_get_basename(bin_path);
     char start_msg[256];
-    snprintf(start_msg, sizeof(start_msg), "Running %s...\n\n", basename);
+    snprintf(start_msg, sizeof(start_msg), "Running %s with %s...\n\n", basename, tool_name);
     mrt_output_append_info(runner->output, start_msg);
     g_free(basename);
+    g_free(tool_name);
 
     GSubprocessLauncher *launcher = g_subprocess_launcher_new(
         G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE
@@ -177,9 +209,9 @@ void mrt_runner_run(MrtRunner *runner, const char *file_path, const char *workin
     }
 
     GError *err = NULL;
-    GSubprocess *proc = g_subprocess_launcher_spawn(launcher, &err, mrt_bin, file_path, NULL);
+    GSubprocess *proc = g_subprocess_launcher_spawn(launcher, &err, bin_path, file_path, NULL);
     g_object_unref(launcher);
-    g_free(mrt_bin);
+    g_free(bin_path);
 
     if (!proc) {
         char err_msg[256];
@@ -215,6 +247,18 @@ void mrt_runner_run(MrtRunner *runner, const char *file_path, const char *workin
 
     /* Wait for completion async */
     g_subprocess_wait_async(proc, runner->cancellable, on_process_wait_finish, runner);
+}
+
+void mrt_runner_run(MrtRunner *runner, const char *file_path, const char *working_dir) {
+    char *mrt_bin = mrt_runner_resolve_binary(runner && runner->settings ? runner->settings->mrt_path : NULL);
+    mrt_runner_spawn_with_binary(runner, mrt_bin, "MRT interpreter was not found in PATH.\n",
+                                 file_path, working_dir);
+}
+
+void mrt_runner_run_gui(MrtRunner *runner, const char *file_path, const char *working_dir) {
+    char *gui_bin = mrt_runner_resolve_gui_binary(runner && runner->settings ? runner->settings->mrt_path : NULL);
+    mrt_runner_spawn_with_binary(runner, gui_bin, "mrt-gui runtime was not found (run 'make gui').\n",
+                                 file_path, working_dir);
 }
 
 void mrt_runner_stop(MrtRunner *runner) {

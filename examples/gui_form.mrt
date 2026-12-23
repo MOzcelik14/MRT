@@ -1,0 +1,52 @@
+// gui_form.mrt — Run with: ./mrt-gui examples/gui_form.mrt (or Shift+F5 in MRT Studio)
+
+var win = guiWindow("MRT Ayarlar Formu", 460, 320)
+
+var nameRow = guiRow(win)
+guiLabel(nameRow, "Adın:")
+var nameInput = guiInput(nameRow, "Murat")
+
+var roleRow = guiRow(win)
+guiLabel(roleRow, "Rol:")
+var roleDrop = guiDropdown(roleRow, ["Geliştirici", "Öğrenci", "Tasarımcı", "Diğer"])
+
+guiSeparator(win)
+
+var notifyCheck = guiCheckBox(win, "Bildirimleri aç", yes)
+var darkCheck = guiCheckBox(win, "Karanlık tema", no)
+
+guiSeparator(win)
+
+var status = guiLabel(win, "Hazır.")
+var btnRow = guiRow(win)
+
+task saveForm() {
+    var name = trim(guiGetText(nameInput))
+    when length(name) == 0 {
+        name = "Misafir"
+    }
+    var role = guiGetSelected(roleDrop)
+    var notif = "Kapalı"
+    when guiIsChecked(notifyCheck) {
+        notif = "Açık"
+    }
+    var theme = "Açık"
+    when guiIsChecked(darkCheck) {
+        theme = "Karanlık"
+    }
+    var summary = name + " (" + role + ") | Bildirim: " + notif + " | Tema: " + theme
+    guiSetText(status, summary)
+    guiAlert(win, summary, "Ayarlar Kaydedildi")
+}
+
+task resetForm() {
+    guiSetText(nameInput, "")
+    guiSetChecked(notifyCheck, yes)
+    guiSetChecked(darkCheck, no)
+    guiSetText(status, "Sıfırlandı.")
+}
+
+guiButton(btnRow, "Kaydet", saveForm)
+guiButton(btnRow, "Sıfırla", resetForm)
+
+guiRun(win)

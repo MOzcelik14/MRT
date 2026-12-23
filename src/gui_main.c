@@ -3,6 +3,7 @@
 #include "lexer.h"
 #include "parser.h"
 #include "ast.h"
+#include "array.h"
 #include "value.h"
 #include "environment.h"
 #include "interpreter.h"
@@ -11,10 +12,14 @@
 
 typedef enum {
     GUI_WIDGET_WINDOW,
+    GUI_WIDGET_BOX,
     GUI_WIDGET_LABEL,
     GUI_WIDGET_INPUT,
     GUI_WIDGET_TEXTBOX,
-    GUI_WIDGET_BUTTON
+    GUI_WIDGET_BUTTON,
+    GUI_WIDGET_CHECKBOX,
+    GUI_WIDGET_DROPDOWN,
+    GUI_WIDGET_SEPARATOR
 } GuiWidgetKind;
 
 typedef struct {
@@ -116,18 +121,208 @@ static Value builtin_gui_window(size_t argc, Value *args, Interpreter *interp, b
     return value_int(gui_register_widget(GUI_WIDGET_WINDOW, win, box));
 }
 
+static GuiWidgetEntry *gui_get_container(int64_t id) {
+    GuiWidgetEntry *e = gui_get_widget(id);
+    if (!e || !e->box) return NULL;
+    return e;
+}
+
+static Value builtin_gui_row(size_t argc, Value *args, Interpreter *interp, bool *had_error) {
+    if (argc != 1 || args[0].type != VAL_INT) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_TYPE, "guiRow() expects (parent)");
+        return value_none();
+    }
+    GuiWidgetEntry *parent = gui_get_container(args[0].as.int_val);
+    if (!parent) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_RUNTIME, "guiRow() invalid container handle");
+        return value_none();
+    }
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+    gtk_box_append(GTK_BOX(parent->box), box);
+    return value_int(gui_register_widget(GUI_WIDGET_BOX, box, box));
+}
+
+static Value builtin_gui_column(size_t argc, Value *args, Interpreter *interp, bool *had_error) {
+    if (argc != 1 || args[0].type != VAL_INT) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_TYPE, "guiColumn() expects (parent)");
+        return value_none();
+    }
+    GuiWidgetEntry *parent = gui_get_container(args[0].as.int_val);
+    if (!parent) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_RUNTIME, "guiColumn() invalid container handle");
+        return value_none();
+    }
+    GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_box_append(GTK_BOX(parent->box), box);
+    return value_int(gui_register_widget(GUI_WIDGET_BOX, box, box));
+}
+
+static Value builtin_gui_separator(size_t argc, Value *args, Interpreter *interp, bool *had_error) {
+    if (argc != 1 || args[0].type != VAL_INT) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_TYPE, "guiSeparator() expects (parent)");
+        return value_none();
+    }
+    GuiWidgetEntry *parent = gui_get_container(args[0].as.int_val);
+    if (!parent) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_RUNTIME, "guiSeparator() invalid container handle");
+        return value_none();
+    }
+    GtkWidget *sep = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+    gtk_box_append(GTK_BOX(parent->box), sep);
+    return value_int(gui_register_widget(GUI_WIDGET_SEPARATOR, sep, NULL));
+}
+
+static Value builtin_gui_checkbox(size_t argc, Value *args, Interpreter *interp, bool *had_error) {
+    if (argc < 2 || argc > 3 || args[0].type != VAL_INT) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_TYPE, "guiCheckBox() expects (parent, label[, checked])");
+        return value_none();
+    }
+    GuiWidgetEntry *parent = gui_get_container(args[0].as.int_val);
+    if (!parent) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_RUNTIME, "guiCheckBox() invalid container handle");
+        return value_none();
+    }
+    char *lbl = value_to_string(args[1]);
+    GtkWidget *cb = gtk_check_button_new_with_label(lbl);
+    mrt_free(lbl);
+    if (argc == 3) {
+        gtk_check_button_set_active(GTK_CHECK_BUTTON(cb), value_is_truthy(args[2]));
+    }
+    gtk_box_append(GTK_BOX(parent->box), cb);
+    return value_int(gui_register_widget(GUI_WIDGET_CHECKBOX, cb, NULL));
+}
+
+static Value builtin_gui_is_checked(size_t argc, Value *args, Interpreter *interp, bool *had_error) {
+    if (argc != 1 || args[0].type != VAL_INT) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_TYPE, "guiIsChecked() expects (checkbox)");
+        return value_none();
+    }
+    GuiWidgetEntry *w = gui_get_widget(args[0].as.int_val);
+    if (!w || w->kind != GUI_WIDGET_CHECKBOX) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_RUNTIME, "guiIsChecked() invalid checkbox handle");
+        return value_none();
+    }
+    return value_bool(gtk_check_button_get_active(GTK_CHECK_BUTTON(w->widget)) != FALSE);
+}
+
+static Value builtin_gui_set_checked(size_t argc, Value *args, Interpreter *interp, bool *had_error) {
+    if (argc != 2 || args[0].type != VAL_INT) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_TYPE, "guiSetChecked() expects (checkbox, bool)");
+        return value_none();
+    }
+    GuiWidgetEntry *w = gui_get_widget(args[0].as.int_val);
+    if (!w || w->kind != GUI_WIDGET_CHECKBOX) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_RUNTIME, "guiSetChecked() invalid checkbox handle");
+        return value_none();
+    }
+    gtk_check_button_set_active(GTK_CHECK_BUTTON(w->widget), value_is_truthy(args[1]));
+    return value_none();
+}
+
+static Value builtin_gui_dropdown(size_t argc, Value *args, Interpreter *interp, bool *had_error) {
+    if (argc != 2 || args[0].type != VAL_INT || args[1].type != VAL_ARRAY) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_TYPE, "guiDropdown() expects (parent, array_of_items)");
+        return value_none();
+    }
+    GuiWidgetEntry *parent = gui_get_container(args[0].as.int_val);
+    if (!parent) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_RUNTIME, "guiDropdown() invalid container handle");
+        return value_none();
+    }
+    MrtArray *arr = args[1].as.array_val;
+    char **items = (char **)mrt_calloc(arr->count + 1, sizeof(char *));
+    for (size_t i = 0; i < arr->count; i++) {
+        items[i] = value_to_string(arr->elements[i]);
+    }
+    items[arr->count] = NULL;
+    GtkWidget *dd = gtk_drop_down_new_from_strings((const char *const *)items);
+    for (size_t i = 0; i < arr->count; i++) {
+        mrt_free(items[i]);
+    }
+    mrt_free(items);
+    gtk_box_append(GTK_BOX(parent->box), dd);
+    return value_int(gui_register_widget(GUI_WIDGET_DROPDOWN, dd, NULL));
+}
+
+static Value builtin_gui_get_selected_index(size_t argc, Value *args, Interpreter *interp, bool *had_error) {
+    if (argc != 1 || args[0].type != VAL_INT) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_TYPE, "guiGetSelectedIndex() expects (dropdown)");
+        return value_none();
+    }
+    GuiWidgetEntry *w = gui_get_widget(args[0].as.int_val);
+    if (!w || w->kind != GUI_WIDGET_DROPDOWN) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_RUNTIME, "guiGetSelectedIndex() invalid dropdown handle");
+        return value_none();
+    }
+    guint idx = gtk_drop_down_get_selected(GTK_DROP_DOWN(w->widget));
+    return value_int(idx == GTK_INVALID_LIST_POSITION ? -1 : (int64_t)idx);
+}
+
+static Value builtin_gui_get_selected(size_t argc, Value *args, Interpreter *interp, bool *had_error) {
+    if (argc != 1 || args[0].type != VAL_INT) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_TYPE, "guiGetSelected() expects (dropdown)");
+        return value_none();
+    }
+    GuiWidgetEntry *w = gui_get_widget(args[0].as.int_val);
+    if (!w || w->kind != GUI_WIDGET_DROPDOWN) {
+        *had_error = true;
+        mrt_report_error(interp->filename, interp->source, 0, 0,
+                         ERR_RUNTIME, "guiGetSelected() invalid dropdown handle");
+        return value_none();
+    }
+    GObject *item = gtk_drop_down_get_selected_item(GTK_DROP_DOWN(w->widget));
+    if (item && GTK_IS_STRING_OBJECT(item)) {
+        return value_string_from_cstr(gtk_string_object_get_string(GTK_STRING_OBJECT(item)));
+    }
+    return value_string_from_cstr("");
+}
+
 static Value builtin_gui_label(size_t argc, Value *args, Interpreter *interp, bool *had_error) {
     if (argc != 2 || args[0].type != VAL_INT) {
         *had_error = true;
         mrt_report_error(interp->filename, interp->source, 0, 0,
-                         ERR_TYPE, "guiLabel() expects (window, text)");
+                         ERR_TYPE, "guiLabel() expects (parent, text)");
         return value_none();
     }
-    GuiWidgetEntry *parent = gui_get_widget(args[0].as.int_val);
-    if (!parent || parent->kind != GUI_WIDGET_WINDOW) {
+    GuiWidgetEntry *parent = gui_get_container(args[0].as.int_val);
+    if (!parent) {
         *had_error = true;
         mrt_report_error(interp->filename, interp->source, 0, 0,
-                         ERR_RUNTIME, "guiLabel() invalid window handle");
+                         ERR_RUNTIME, "guiLabel() invalid container handle");
         return value_none();
     }
     char *text = value_to_string(args[1]);
@@ -142,17 +337,18 @@ static Value builtin_gui_input(size_t argc, Value *args, Interpreter *interp, bo
     if (argc < 1 || argc > 2 || args[0].type != VAL_INT) {
         *had_error = true;
         mrt_report_error(interp->filename, interp->source, 0, 0,
-                         ERR_TYPE, "guiInput() expects (window[, string placeholder])");
+                         ERR_TYPE, "guiInput() expects (parent[, string placeholder])");
         return value_none();
     }
-    GuiWidgetEntry *parent = gui_get_widget(args[0].as.int_val);
-    if (!parent || parent->kind != GUI_WIDGET_WINDOW) {
+    GuiWidgetEntry *parent = gui_get_container(args[0].as.int_val);
+    if (!parent) {
         *had_error = true;
         mrt_report_error(interp->filename, interp->source, 0, 0,
-                         ERR_RUNTIME, "guiInput() invalid window handle");
+                         ERR_RUNTIME, "guiInput() invalid container handle");
         return value_none();
     }
     GtkWidget *entry = gtk_entry_new();
+    gtk_widget_set_hexpand(entry, TRUE);
     if (argc == 2 && args[1].type == VAL_STRING) {
         gtk_entry_set_placeholder_text(GTK_ENTRY(entry), args[1].as.string_val->chars);
     }
@@ -164,14 +360,14 @@ static Value builtin_gui_textbox(size_t argc, Value *args, Interpreter *interp, 
     if (argc != 1 || args[0].type != VAL_INT) {
         *had_error = true;
         mrt_report_error(interp->filename, interp->source, 0, 0,
-                         ERR_TYPE, "guiTextBox() expects (window)");
+                         ERR_TYPE, "guiTextBox() expects (parent)");
         return value_none();
     }
-    GuiWidgetEntry *parent = gui_get_widget(args[0].as.int_val);
-    if (!parent || parent->kind != GUI_WIDGET_WINDOW) {
+    GuiWidgetEntry *parent = gui_get_container(args[0].as.int_val);
+    if (!parent) {
         *had_error = true;
         mrt_report_error(interp->filename, interp->source, 0, 0,
-                         ERR_RUNTIME, "guiTextBox() invalid window handle");
+                         ERR_RUNTIME, "guiTextBox() invalid container handle");
         return value_none();
     }
     GtkWidget *scrolled = gtk_scrolled_window_new();
@@ -187,14 +383,14 @@ static Value builtin_gui_button(size_t argc, Value *args, Interpreter *interp, b
     if (argc != 3 || args[0].type != VAL_INT || args[2].type != VAL_FUNCTION) {
         *had_error = true;
         mrt_report_error(interp->filename, interp->source, 0, 0,
-                         ERR_TYPE, "guiButton() expects (window, text, task_callback)");
+                         ERR_TYPE, "guiButton() expects (parent, text, task_callback)");
         return value_none();
     }
-    GuiWidgetEntry *parent = gui_get_widget(args[0].as.int_val);
-    if (!parent || parent->kind != GUI_WIDGET_WINDOW) {
+    GuiWidgetEntry *parent = gui_get_container(args[0].as.int_val);
+    if (!parent) {
         *had_error = true;
         mrt_report_error(interp->filename, interp->source, 0, 0,
-                         ERR_RUNTIME, "guiButton() invalid window handle");
+                         ERR_RUNTIME, "guiButton() invalid container handle");
         return value_none();
     }
     char *label = value_to_string(args[1]);
@@ -324,10 +520,19 @@ static Value builtin_gui_run(size_t argc, Value *args, Interpreter *interp, bool
 
 static void gui_register_builtins(Environment *env) {
     env_define(env, "guiWindow", value_native_fn(builtin_gui_window));
+    env_define(env, "guiRow", value_native_fn(builtin_gui_row));
+    env_define(env, "guiColumn", value_native_fn(builtin_gui_column));
+    env_define(env, "guiSeparator", value_native_fn(builtin_gui_separator));
     env_define(env, "guiLabel", value_native_fn(builtin_gui_label));
     env_define(env, "guiInput", value_native_fn(builtin_gui_input));
     env_define(env, "guiTextBox", value_native_fn(builtin_gui_textbox));
     env_define(env, "guiButton", value_native_fn(builtin_gui_button));
+    env_define(env, "guiCheckBox", value_native_fn(builtin_gui_checkbox));
+    env_define(env, "guiIsChecked", value_native_fn(builtin_gui_is_checked));
+    env_define(env, "guiSetChecked", value_native_fn(builtin_gui_set_checked));
+    env_define(env, "guiDropdown", value_native_fn(builtin_gui_dropdown));
+    env_define(env, "guiGetSelected", value_native_fn(builtin_gui_get_selected));
+    env_define(env, "guiGetSelectedIndex", value_native_fn(builtin_gui_get_selected_index));
     env_define(env, "guiGetText", value_native_fn(builtin_gui_get_text));
     env_define(env, "guiSetText", value_native_fn(builtin_gui_set_text));
     env_define(env, "guiAlert", value_native_fn(builtin_gui_alert));

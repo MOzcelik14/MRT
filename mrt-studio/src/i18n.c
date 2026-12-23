@@ -130,6 +130,7 @@ static const MrtTrEntry tr_dictionary[] = {
     { "Go", "Git" },
     { "File not found", "Dosya bulunamadı" },
     { "No matches found", "Eşleşme bulunamadı" },
+    { "Run with GUI", "GUI ile Çalıştır" },
 
     { NULL, NULL }
 };

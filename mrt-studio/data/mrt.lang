@@ -114,10 +114,19 @@
       <keyword>min</keyword>
       <keyword>max</keyword>
       <keyword>guiWindow</keyword>
+      <keyword>guiRow</keyword>
+      <keyword>guiColumn</keyword>
+      <keyword>guiSeparator</keyword>
       <keyword>guiLabel</keyword>
       <keyword>guiInput</keyword>
       <keyword>guiTextBox</keyword>
       <keyword>guiButton</keyword>
+      <keyword>guiCheckBox</keyword>
+      <keyword>guiIsChecked</keyword>
+      <keyword>guiSetChecked</keyword>
+      <keyword>guiDropdown</keyword>
+      <keyword>guiGetSelected</keyword>
+      <keyword>guiGetSelectedIndex</keyword>
       <keyword>guiGetText</keyword>
       <keyword>guiSetText</keyword>
       <keyword>guiAlert</keyword>
