@@ -1,5 +1,7 @@
 # Build artifacts
 mrt
+mrt-lsp
+mrt-gui
 bin/
 obj/
 *.o

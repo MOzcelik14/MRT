@@ -113,6 +113,15 @@
       <keyword>pow</keyword>
       <keyword>min</keyword>
       <keyword>max</keyword>
+      <keyword>guiWindow</keyword>
+      <keyword>guiLabel</keyword>
+      <keyword>guiInput</keyword>
+      <keyword>guiTextBox</keyword>
+      <keyword>guiButton</keyword>
+      <keyword>guiGetText</keyword>
+      <keyword>guiSetText</keyword>
+      <keyword>guiAlert</keyword>
+      <keyword>guiRun</keyword>
     </context>
 
     <context id="function-declaration">

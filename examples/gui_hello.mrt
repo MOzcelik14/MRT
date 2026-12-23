@@ -1,0 +1,17 @@
+// gui_hello.mrt — Run with: ./mrt-gui examples/gui_hello.mrt
+
+var win = guiWindow("MRT Merhaba!", 380, 220)
+guiLabel(win, "Adını yaz:")
+var nameInput = guiInput(win, "Murat")
+var out = guiLabel(win, "")
+
+task greet() {
+    var name = trim(guiGetText(nameInput))
+    when length(name) == 0 {
+        name = "Dünya"
+    }
+    guiSetText(out, "Merhaba " + name + "! 👋")
+}
+
+guiButton(win, "Selamla", greet)
+guiRun(win)

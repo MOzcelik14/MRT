@@ -1,0 +1,21 @@
+// gui_notes.mrt — Run with: ./mrt-gui examples/gui_notes.mrt
+
+var noteFile = "mrt_note.txt"
+var win = guiWindow("MRT Not Defteri", 480, 360)
+guiLabel(win, "Hızlı Not:")
+var box = guiTextBox(win)
+var status = guiLabel(win, "Hazır.")
+
+when fileExists(noteFile) {
+    guiSetText(box, readFile(noteFile))
+    guiSetText(status, "Yüklendi: " + noteFile)
+}
+
+task saveNote() {
+    writeFile(noteFile, guiGetText(box))
+    guiSetText(status, "Kaydedildi: " + noteFile)
+    guiAlert(win, "Not başarıyla kaydedildi!", "MRT Not Defteri")
+}
+
+guiButton(win, "Kaydet", saveNote)
+guiRun(win)
